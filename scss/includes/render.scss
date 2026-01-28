@@ -220,6 +220,18 @@ Renderer
 				margin: 2px 0; // Align with map viewer buttons, which are padded + bordered on all sides
 			}
 
+			&tag-icon {
+				display: inline-block;
+				width: var(--rd-tag-icon-w, 14px);
+				height: var(--rd-tag-icon-h, 14px);
+				margin-right: 4px;
+				vertical-align: text-bottom;
+				background-image: var(--rd-tag-icon-sprite, none);
+				background-position: var(--rd-tag-icon-x, 0) var(--rd-tag-icon-y, 0);
+				background-repeat: no-repeat;
+				background-size: var(--rd-tag-icon-sprite-size, auto);
+			}
+
 			&image-btn-viewer {
 				// Style the button text to match normal image title labels
 				font-style: initial;

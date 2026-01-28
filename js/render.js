@@ -51,6 +51,7 @@ globalThis.Renderer = function () {
 	this._lastDepthTrackerInheritedProps = {};
 	this._isInternalLinksDisabled = false;
 	this._isPartPageExpandCollapseDisabled = false;
+	this._isTagIconOutsideLink = false;
 	this._fnsGetStyleClasses = {};
 
 	/**
@@ -194,6 +195,16 @@ globalThis.Renderer = function () {
 	this.isInternalLinksDisabled = function () { return !!this._isInternalLinksDisabled; };
 
 	this.setPartPageExpandCollapseDisabled = function (val) { this._isPartPageExpandCollapseDisabled = !!val; return this; };
+
+	this.withTagIconOutsideLink = function (fn) {
+		const cached = this._isTagIconOutsideLink;
+		try {
+			this._isTagIconOutsideLink = true;
+			return fn();
+		} finally {
+			this._isTagIconOutsideLink = cached;
+		}
+	};
 
 	/** Bind function which apply extra CSS classes to entry/list renders.  */
 	this.setFnGetStyleClasses = function (identifier, fn) {
@@ -1122,7 +1133,7 @@ globalThis.Renderer = function () {
 		const headerClass = `rd__h--${meta.depth + 1}${isInset ? "-inset" : ""}`; // adjust as the CSS is 0..4 rather than -1..3
 		const pluginDataNamePrefix = this._applyPlugins_getAll(`${type}_namePrefix`, {textStack, meta, options}, {input: entry});
 
-		const ptText = `${pluginDataNamePrefix.join("")}${this.render({type: "inline", entries: [displayName]})}${isAddPeriod ? "." : ""}`;
+		const ptText = `${pluginDataNamePrefix.join("")}${this.withTagIconOutsideLink(() => this.render({type: "inline", entries: [displayName]}))}${isAddPeriod ? "." : ""}`;
 
 		return `<${headerTag} class="rd__h ${headerClass}" data-title-index="${this._headerIndex++}" ${this._getEnumeratedTitleRel(entry.name)}> <span class="entry-title-inner${!pagePart && entry.source ? ` help-subtle` : ""}"${!pagePart && entry.source ? ` title="Source: ${Parser.sourceJsonToFull(entry.source)}${entry.page ? `, p${entry.page}` : ""}"` : ""}>${ptText}</span>${partPageExpandCollapse}</${headerTag}> `;
 	};
@@ -2407,6 +2418,8 @@ globalThis.Renderer = function () {
 
 			default: {
 				const {name, source, displayText, others, page, hash, hashPreEncoded, pageHover, sourceHover, hashHover, hashPreEncodedHover, preloadId, linkText, subhashes, subhashesHover, isFauxPage, isAllowRedirect} = Renderer.utils.getTagMeta(tag, text);
+				const iconHtml = Renderer.tag.getTagIconHtml({tag, name, displayText});
+				const linkDisplayText = displayText || name;
 
 				const fauxEntry = {
 					type: "link",
@@ -2420,7 +2433,7 @@ globalThis.Renderer = function () {
 							source,
 						},
 					},
-					text: (displayText || name),
+					text: this._isTagIconOutsideLink ? linkDisplayText : `${iconHtml}${linkDisplayText}`,
 				};
 
 				if (hashPreEncoded != null) fauxEntry.href.hashPreEncoded = hashPreEncoded;
@@ -2434,6 +2447,7 @@ globalThis.Renderer = function () {
 				if (subhashesHover) fauxEntry.href.hover.subhashes = subhashesHover;
 				if (isAllowRedirect) fauxEntry.href.hover.isAllowRedirect = isAllowRedirect;
 
+				if (this._isTagIconOutsideLink && iconHtml) textStack[0] += iconHtml;
 				this._recursiveRender(fauxEntry, textStack, meta);
 
 				break;
@@ -5916,6 +5930,64 @@ Renderer.tag = class {
 			return `#${bookRender.curBookId},${area.chapter},${UrlUtil.encodeForHash(area.entry.name)},0`;
 		}
 	};
+
+	static TAG_ICON_MAP = {
+		"@action": {
+			"action": {iconKey: "action", x: 0, y: 0},
+			"bonus action": {iconKey: "bonus-action", x: -20, y: 0},
+			"reaction": {iconKey: "reaction", x: -40, y: 0},
+			"movement speed": {iconKey: "movement-speed", x: -60, y: 0},
+			"opportunity attack": {iconKey: "opportunity-attack", x: -80, y: 0},
+			"opportunity attacks": {iconKey: "opportunity-attack", x: -80, y: 0},
+		},
+		"@condition": {
+			"blinded": {iconKey: "blinded", x: 0, y: -20},
+			"charmed": {iconKey: "charmed", x: -20, y: -20},
+			"paralyzed": {iconKey: "paralyzed", x: -40, y: -20},
+		},
+		"@skill": {
+			"animal handling": {iconKey: "skill-animal-handling", x: 0, y: -40},
+			"stealth": {iconKey: "skill-stealth", x: -20, y: -40},
+		},
+		"@quickref": {
+			"saving throws": {iconKey: "saving-throws", x: 0, y: -60},
+			"armor class": {iconKey: "armor-class", x: -20, y: -60},
+			"damage resistance and immunity": {iconKey: "damage-resist-immunity", x: -40, y: -60},
+			"advantage and disadvantage": {iconKey: "advantage-disadvantage", x: -60, y: -60},
+			"range": {iconKey: "range", x: -80, y: -60},
+			"area of effect": {iconKey: "aoe", x: -100, y: -60},
+			"duration": {iconKey: "duration", x: -120, y: -60},
+			"attack roll": {iconKey: "attack-roll", x: -140, y: -60},
+			"attack rolls": {iconKey: "attack-roll", x: -140, y: -60},
+		},
+		"@variantrule": {
+			"advantage": {iconKey: "advantage", x: 0, y: -80},
+			"disadvantage": {iconKey: "disadvantage", x: -20, y: -80},
+		},
+	};
+
+	static getTagIconHtml ({tag, name, displayText}) {
+		const iconInfo = Renderer.tag._getTagIconInfo({tag, name, displayText});
+		if (!iconInfo) return "";
+
+		const width = iconInfo.w ?? 14;
+		const height = iconInfo.h ?? 14;
+
+		return `<span class="rd__tag-icon rd__tag-icon--${iconInfo.iconKey}" style="--rd-tag-icon-x: ${iconInfo.x}px; --rd-tag-icon-y: ${iconInfo.y}px; --rd-tag-icon-w: ${width}px; --rd-tag-icon-h: ${height}px;" aria-hidden="true"></span>`;
+	}
+
+	static _getTagIconInfo ({tag, name, displayText}) {
+		const map = Renderer.tag.TAG_ICON_MAP[tag];
+		if (!map) return null;
+
+		const direct = name ? map[name.toLowerCase()] : null;
+		if (direct) return direct;
+
+		const display = displayText ? map[displayText.toLowerCase()] : null;
+		if (display) return display;
+
+		return null;
+	}
 
 	static TagHomebrew = class extends this._TagBaseAt {
 		tagName = "homebrew";
